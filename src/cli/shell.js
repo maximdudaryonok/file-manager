@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { promisify } from 'node:util';
+import crypto from "node:crypto";
+import {createBrotliCompress, createBrotliDecompress} from "node:zlib";
 
 const pipelineAsync = promisify(pipeline);
 
@@ -165,6 +167,79 @@ export default function startShell(username) {
                     } catch {
                         console.log('Operation failed');
                     }
+                    break;
+                }
+
+                case 'os': {
+                    switch (args[0]) {
+                        case '--EOL':
+                            console.log(JSON.stringify(os.EOL));
+                            break;
+                        case '--cpus':
+                            console.log(`Total CPUs: ${os.cpus().length}`);
+                            os.cpus().forEach((cpu, i) =>
+                                console.log(`${i + 1}. ${cpu.model} @ ${cpu.speed / 1000}GHz`)
+                            );
+                            break;
+                        case '--homedir':
+                            console.log(os.homedir());
+                            break;
+                        case '--username':
+                            console.log(os.userInfo().username);
+                            break;
+                        case '--architecture':
+                            console.log(process.arch);
+                            break;
+                        default:
+                            console.log('Invalid input');
+                    }
+                    break;
+                }
+
+                // Hash
+                case 'hash': {
+                    if (!args[0]) {
+                        console.log('Invalid input');
+                        break;
+                    }
+                    try {
+                        const filePath = path.resolve(currentDir, args[0]);
+                        const hash = crypto.createHash('sha256');
+                        const stream = fs.createReadStream(filePath);
+                        stream.on('data', (chunk) => hash.update(chunk));
+                        stream.on('end', () => console.log(hash.digest('hex')));
+                        stream.on('error', () => console.log('Operation failed'));
+                    } catch {
+                        console.log('Operation failed');
+                    }
+                    break;
+                }
+
+                // Compression
+                case 'compress':
+                { if (args.length < 2)
+                { console.log('Invalid input'); break; }
+                    const src = path.resolve(currentDir, args[0]);
+                    const dest = path.resolve(currentDir, args[1]);
+                    pipeline( fs.createReadStream(src),
+                        createBrotliCompress(),
+                        fs.createWriteStream(dest),
+                        (err) => err && console.log('Operation failed')
+                    );
+                    break;
+                }
+                case 'decompress':
+                { if (args.length < 2)
+                {
+                    console.log('Invalid input');
+                    break; }
+                    const src = path.resolve(currentDir, args[0]);
+                    const dest = path.resolve(currentDir, args[1]);
+                    pipeline( fs.createReadStream(src),
+                        createBrotliDecompress(),
+                        fs.createWriteStream(dest),
+                        (err) => err && console.log('Operation failed')
+                    );
                     break;
                 }
 
